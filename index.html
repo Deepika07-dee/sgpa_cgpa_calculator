@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SGPA / CGPA Calculator</title>
+  <style>
+    :root{
+      --max-width:900px;
+      --accent:#1565c0;
+      --muted:#666;
+      --card:#fff;
+      --bg:#f4f7fb;
+      --danger:#d32f2f;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family:Inter, system-ui, Arial, sans-serif;
+      background:linear-gradient(180deg,var(--bg),#eef4fb);
+      padding:24px;
+      display:flex;
+      justify-content:center;
+      color:#111;
+      min-height:100vh;
+    }
+    .container{
+      width:100%;
+      max-width:var(--max-width);
+      background:var(--card);
+      border-radius:12px;
+      padding:20px;
+      box-shadow:0 8px 30px rgba(20,30,60,0.08);
+    }
+    h1{margin:0 0 8px;font-size:1.4rem}
+    p.lead{margin:0 0 18px;color:var(--muted)}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .card{
+      background:#fafcff;padding:12px;border-radius:8px;border:1px solid rgba(10,30,80,0.04);
+      width:100%;
+    }
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th, td{padding:8px 6px;text-align:left}
+    th{font-weight:600;font-size:.9rem;color:var(--muted)}
+    td input[type="text"], td input[type="number"]{
+      width:100%;padding:6px;border-radius:6px;border:1px solid #dfe8f5;background:transparent;
+    }
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    button{
+      background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;
+      font-weight:600;
+    }
+    button.secondary{background:#fff;color:var(--accent);border:1px solid rgba(21,101,192,0.12)}
+    button.warn{background:var(--danger)}
+    .small{font-size:.85rem;color:var(--muted)}
+    .result{
+      margin-top:12px;padding:12px;border-radius:8px;background:linear-gradient(90deg,#fff,#f8fbff);
+      border:1px solid rgba(21,101,192,0.06);
+    }
+    .flex{display:flex;gap:10px;align-items:center}
+    .right{margin-left:auto}
+    .actions{display:flex;gap:8px;align-items:center}
+    .saved-list{margin-top:12px}
+    .saved-list ul{padding-left:18px}
+    @media (max-width:720px){
+      .row{flex-direction:column}
+      th, td{font-size:.9rem}
+    }
+    .note{font-size:.85rem;color:var(--muted);margin-top:8px}
+    .error{color:var(--danger);font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="container" role="main">
+    <h1>SGPA & CGPA Calculator</h1>
+    <p class="lead">Calculate SGPA for a semester, save semesters, and compute your CGPA. Works offline in your browser.(works only for 100 marks subject).</p>
+
+    <div class="card" aria-labelledby="calc-title">
+      <div class="flex">
+        <div>
+          <label for="modeSelect"><strong>Input Mode</strong></label>
+          <div class="small" style="margin-top:6px">
+            <select id="modeSelect" aria-label="Choose input mode">
+              <option value="marks">Marks → Grade Point (10-point)</option>
+              <option value="gp">Direct Grade Points (0 - 10)</option>
+            </select>
+            <div class="note">Marks mode converts percentages to grade points using a common 10-point mapping. Use "Direct Grade Points" if you already know grade points.</div>
+          </div>
+        </div>
+
+        <div class="right actions">
+          <button id="addRowBtn">+ Add Course</button>
+          <button id="clearBtn" class="secondary">Reset Table</button>
+        </div>
+      </div>
+
+      <table id="coursesTable" aria-describedby="table-desc">
+        <caption id="table-desc" style="display:none">Course list: name, marks or grade points, credits</caption>
+        <thead>
+          <tr>
+            <th style="width:36%">Course name</th>
+            <th style="width:24%">Marks (%) / Grade Point</th>
+            <th style="width:20%">Credits</th>
+            <th style="width:20%">Action</th>
+          </tr>
+        </thead>
+        <tbody id="courseBody">
+          <!-- rows injected by JS -->
+        </tbody>
+      </table>
+
+      <div class="controls">
+        <button id="calcBtn">Calculate SGPA</button>
+        <button id="saveSemesterBtn" class="secondary">Save Semester</button>
+        <div class="small" style="align-self:center">Semester name: <input id="semesterName" type="text" placeholder="e.g., Sem 1 - 2025" style="margin-left:6px;padding:6px;border-radius:6px;border:1px solid #e5eefc" /></div>
+      </div>
+
+      <div id="result" class="result" aria-live="polite" hidden>
+        <div><strong>SGPA:</strong> <span id="sgpaVal">0.00</span></div>
+        <div class="small">Total credits: <span id="totalCredits">0</span></div>
+      </div>
+
+      <div id="error" class="error" role="alert" style="display:none;margin-top:8px"></div>
+
+      <div class="note">
+        <strong>Scale used (Marks → Grade Point):</strong> 90–100 → 10, 80–89 → 9, 70–79 → 8, 60–69 → 7, 50–59 → 6, 40–49 → 5, &lt;40 → 0. This is a common 10-point mapping — change to "Direct Grade Points" if your university uses a different mapping.
+      </div>
+    </div>
+
+    <!-- Saved semesters / CGPA -->
+    <div class="card" style="margin-top:14px;">
+      <div class="flex">
+        <div>
+          <strong>Saved Semesters (local)</strong>
+          <div class="small">Semesters you saved are stored locally in your browser.</div>
+        </div>
+        <div class="right actions">
+          <button id="calcCgpaBtn">Calculate CGPA</button>
+          <button id="exportBtn" class="secondary">Export CSV</button>
+          <button id="clearSavedBtn" class="warn">Clear Saved</button>
+        </div>
+      </div>
+
+      <div class="saved-list" id="savedList">
+        <ul id="semList"></ul>
+      </div>
+
+      <div id="cgpaResult" class="result" aria-live="polite" hidden>
+        <div><strong>CGPA:</strong> <span id="cgpaVal">0.00</span></div>
+        <div class="small">Total aggregated credits: <span id="cgpaCredits">0</span></div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:12px" class="small">Tip: Use realistic credit values your university uses (e.g., 3,4). If your university uses a different marks→grade mapping, select Direct Grade Points and enter the correct grade points.</div>
+  </div>
+
+  <script>
+    // Utility helpers
+    const $ = id => document.getElementById(id);
+    const courseBody = $('courseBody');
+    const modeSelect = $('modeSelect');
+    const resultDiv = $('result');
+    const sgpaValEl = $('sgpaVal');
+    const totalCreditsEl = $('totalCredits');
+    const errorEl = $('error');
+    const semListEl = $('semList');
+    const cgpaResultEl = $('cgpaResult');
+    const cgpaValEl = $('cgpaVal');
+    const cgpaCreditsEl = $('cgpaCredits');
+
+    // Initial row template
+    function createRow(name = '', val = '', credits = '') {
+      const tr = document.createElement('tr');
+
+      tr.innerHTML = `
+        <td><input type="text" class="course-name" placeholder="e.g., Mathematics" value="${escapeHtml(name)}" /></td>
+        <td><input type="number" step="any" min="0" class="course-value" placeholder="Marks % OR Grade Point" value="${escapeHtml(val)}" /></td>
+        <td><input type="number" step="any" min="0" class="course-credits" placeholder="Credits e.g., 3" value="${escapeHtml(credits)}" /></td>
+        <td><button class="removeBtn secondary">Remove</button></td>
+      `;
+      // Remove button handler
+      tr.querySelector('.removeBtn').addEventListener('click', () => {
+        tr.remove();
+      });
+      return tr;
+    }
+
+    function escapeHtml(s){
+      if(s === undefined || s === null) return '';
+      return String(s).replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    // Add initial two rows
+    function ensureInitialRows(){
+      if(courseBody.children.length === 0){
+        courseBody.appendChild(createRow('Course 1'));
+        courseBody.appendChild(createRow('Course 2'));
+      }
+    }
+    ensureInitialRows();
+
+    // Buttons
+    $('addRowBtn').addEventListener('click', () => {
+      courseBody.appendChild(createRow());
+      scrollToBottom();
+    });
+
+    $('clearBtn').addEventListener('click', () => {
+      if(confirm('Reset table and remove all courses?')){
+        courseBody.innerHTML = '';
+        ensureInitialRows();
+        hideResults();
+      }
+    });
+
+    $('calcBtn').addEventListener('click', () => {
+      clearError();
+      const {sgpa, totalCredits} = computeSGPA();
+      if(sgpa === null){
+        return;
+      }
+      sgpaValEl.textContent = sgpa.toFixed(2);
+      totalCreditsEl.textContent = totalCredits;
+      resultDiv.hidden = false;
+    });
+
+    $('saveSemesterBtn').addEventListener('click', () => {
+      clearError();
+      const semName = $('semesterName').value.trim() || prompt('Enter semester name (e.g., Sem 1 - 2025):') || '';
+      if(!semName){
+        showError('Semester name is required to save.');
+        return;
+      }
+      const {sgpa, totalCredits} = computeSGPA();
+      if(sgpa === null) return;
+      // save to localStorage
+      const saved = loadSaved();
+      saved.push({name: semName, sgpa: Number(sgpa.toFixed(3)), credits: Number(totalCredits)});
+      localStorage.setItem('sgpa_semesters', JSON.stringify(saved));
+      renderSaved();
+      alert('Semester saved locally.');
+    });
+
+    $('calcCgpaBtn').addEventListener('click', () => {
+      clearError();
+      const saved = loadSaved();
+      if(saved.length === 0){
+        showError('No saved semesters found. Save at least one semester.');
+        return;
+      }
+      // compute weighted average
+      let totalWeighted = 0, totalCredits = 0;
+      for(const s of saved){
+        const c = Number(s.credits) || 0;
+        const g = Number(s.sgpa) || 0;
+        totalWeighted += g * c;
+        totalCredits += c;
+      }
+      if(totalCredits === 0){
+        showError('Total credits across saved semesters is zero.');
+        return;
+      }
+      const cgpa = totalWeighted / totalCredits;
+      cgpaValEl.textContent = cgpa.toFixed(3);
+      cgpaCreditsEl.textContent = totalCredits;
+      cgpaResultEl.hidden = false;
+    });
+
+    $('exportBtn').addEventListener('click', () => {
+      const saved = loadSaved();
+      if(saved.length === 0){ showError('No saved semesters to export.'); return; }
+      const csv = ['Semester,SGPA,Credits', ...saved.map(s => `${csvSafe(s.name)},${s.sgpa},${s.credits}`)].join('\n');
+      downloadText(csv, 'sgpa_semesters.csv', 'text/csv');
+    });
+
+    $('clearSavedBtn').addEventListener('click', () => {
+      if(confirm('Clear all saved semesters from this browser?')){
+        localStorage.removeItem('sgpa_semesters');
+        renderSaved();
+      }
+    });
+
+    // Helpers
+    function csvSafe(s){ return `"${String(s).replaceAll('"','""')}"`; }
+
+    function downloadText(text, filename, type='text/plain'){
+      const blob = new Blob([text], {type});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; document.body.appendChild(a);
+      a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function loadSaved(){
+      try{
+        const raw = localStorage.getItem('sgpa_semesters');
+        return raw ? JSON.parse(raw) : [];
+      }catch(e){ return []; }
+    }
+
+    function renderSaved(){
+      const saved = loadSaved();
+      semListEl.innerHTML = '';
+      if(saved.length === 0){
+        semListEl.innerHTML = '<li class="small">No saved semesters yet.</li>';
+        cgpaResultEl.hidden = true;
+        return;
+      }
+      for(const [i,s] of saved.entries()){
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${escapeHtml(s.name)}</strong> — SGPA: ${Number(s.sgpa).toFixed(3)} | Credits: ${s.credits} <button class="secondary" data-index="${i}" style="margin-left:10px">Delete</button>`;
+        semListEl.appendChild(li);
+        li.querySelector('button').addEventListener('click', (ev) => {
+          const idx = Number(ev.target.dataset.index);
+          if(confirm('Delete this saved semester?')){
+            const arr = loadSaved();
+            arr.splice(idx,1);
+            localStorage.setItem('sgpa_semesters', JSON.stringify(arr));
+            renderSaved();
+          }
+        });
+      }
+    }
+    renderSaved();
+
+    // Compute SGPA core logic
+    function computeSGPA(){
+      const rows = Array.from(courseBody.querySelectorAll('tr'));
+      if(rows.length === 0){
+        showError('Add at least one course.');
+        return {sgpa:null};
+      }
+      let totalWeighted = 0, totalCredits = 0;
+      const mode = modeSelect.value; // marks or gp
+      for(const r of rows){
+        const name = r.querySelector('.course-name').value.trim();
+        const valRaw = r.querySelector('.course-value').value.trim();
+        const credRaw = r.querySelector('.course-credits').value.trim();
+
+        if(!valRaw || !credRaw){
+          showError('All courses must have value (marks or grade point) and credits.');
+          return {sgpa:null};
+        }
+        const credits = Number(credRaw);
+        if(!isFinite(credits) || credits <= 0){
+          showError('Credits must be a positive number.');
+          return {sgpa:null};
+        }
+        const v = Number(valRaw);
+        if(!isFinite(v)){
+          showError('Marks / Grade points must be numeric.');
+          return {sgpa:null};
+        }
+
+        let gp = 0;
+        if(mode === 'marks'){
+          const marks = v;
+          if(marks < 0 || marks > 100){
+            showError('Marks must be between 0 and 100 in Marks mode.');
+            return {sgpa:null};
+          }
+          gp = marksToGradePoint(marks);
+        } else {
+          // direct grade point
+          const gpVal = v;
+          if(gpVal < 0 || gpVal > 10){
+            showError('Grade point should be between 0 and 10 in Grade Point mode.');
+            return {sgpa:null};
+          }
+          gp = gpVal;
+        }
+        totalWeighted += gp * credits;
+        totalCredits += credits;
+      }
+
+      if(totalCredits === 0){
+        showError('Total credits cannot be zero.');
+        return {sgpa:null};
+      }
+      const sgpa = totalWeighted / totalCredits;
+      return {sgpa, totalCredits};
+    }
+
+    function marksToGradePoint(m){
+      // Common 10-point mapping (editable if you need a different mapping)
+      if(m >= 90) return 10;
+      if(m >= 80) return 9;
+      if(m >= 70) return 8;
+      if(m >= 60) return 7;
+      if(m >= 50) return 6;
+      if(m >= 40) return 5;
+      return 0;
+    }
+
+    // UI helpers
+    function showError(msg){
+      errorEl.style.display = 'block';
+      errorEl.textContent = msg;
+      resultDiv.hidden = true;
+      cgpaResultEl.hidden = true;
+    }
+    function clearError(){ errorEl.style.display = 'none'; errorEl.textContent = ''; }
+    function hideResults(){ resultDiv.hidden = true; cgpaResultEl.hidden = true; }
+    function scrollToBottom(){ window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); }
+
+    // Add keyboard-friendly handlers: Enter in last field adds row
+    courseBody.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter'){
+        const target = e.target;
+        if(target.classList.contains('course-credits')){
+          // if last row, add new
+          const rows = Array.from(courseBody.querySelectorAll('tr'));
+          if(rows[rows.length-1].contains(target)){
+            e.preventDefault();
+            $('addRowBtn').click();
+          }
+        }
+      }
+    });
+
+    // Ensure at least one row exists when page unloads
+    window.addEventListener('beforeunload', () => {
+      // nothing heavy
+    });
+
+    // Ensure initial rows if user deleted all
+    courseBody.addEventListener('DOMNodeRemoved', () => {
+      setTimeout(ensureInitialRows, 20);
+    });
+
+    // Provide two starter rows if table empty on load
+    if(courseBody.children.length === 0) ensureInitialRows();
+
+  </script>
+</body>
+</html>
